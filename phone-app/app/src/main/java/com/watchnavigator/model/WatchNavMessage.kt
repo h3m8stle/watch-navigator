@@ -2,15 +2,24 @@ package com.watchnavigator.model
 
 import org.json.JSONObject
 
+/**
+ * @property step position of the shown maneuver in the route, so that two turns with the same arrow
+ * and street remain distinct on the watch.
+ * @property alert true while the rider is within the alert distance of the shown maneuver.
+ */
 data class WatchNavMessage(
     val turn: String,
     val distanceMeters: Int,
-    val street: String = ""
+    val street: String = "",
+    val step: Int? = null,
+    val alert: Boolean = false
 ) {
     fun toJsonString(): String {
         val escapedTurn = escapeJson(turn)
         val escapedStreet = escapeJson(street)
-        return """{"turn":"$escapedTurn","distanceMeters":$distanceMeters,"street":"$escapedStreet"}"""
+        val stepField = step?.let { ""","step":$it""" }.orEmpty()
+        val alertField = if (alert) ""","alert":true""" else ""
+        return """{"turn":"$escapedTurn","distanceMeters":$distanceMeters,"street":"$escapedStreet"$stepField$alertField}"""
     }
 
     private fun escapeJson(value: String): String {
@@ -62,21 +71,30 @@ data class WatchNavMessage(
                 WatchNavMessage(
                     turn = turn,
                     distanceMeters = distance,
-                    street = street
+                    street = street,
+                    step = if (json.has("step")) json.getInt("step") else null,
+                    alert = json.optBoolean("alert", false)
                 )
             } catch (e: Exception) {
                 null
             }
         }
 
-        fun fromNavStep(
-            step: NavStep,
-            remainingDistanceMeters: Int = step.distanceMeters
+        /**
+         * Guidance towards [upcomingStep], whose maneuver is [distanceMeters] ahead of the rider.
+         */
+        fun guidance(
+            upcomingStep: NavStep,
+            distanceMeters: Int,
+            step: Int? = null,
+            alert: Boolean = false
         ): WatchNavMessage =
             WatchNavMessage(
-                turn = step.maneuver.watchValue,
-                distanceMeters = remainingDistanceMeters,
-                street = step.streetName
+                turn = upcomingStep.maneuver.watchValue,
+                distanceMeters = distanceMeters,
+                street = upcomingStep.streetName,
+                step = step,
+                alert = alert
             )
 
         fun arrival(destinationName: String = ""): WatchNavMessage =

@@ -148,5 +148,12 @@ export function isValidNavigationPayload(data) {
     if (candidate.streetName !== undefined && typeof candidate.streetName !== 'string') {
         return false;
     }
+    if (candidate.step !== undefined &&
+        (typeof candidate.step !== 'number' || !Number.isFinite(candidate.step))) {
+        return false;
+    }
+    if (candidate.alert !== undefined && typeof candidate.alert !== 'boolean') {
+        return false;
+    }
     return true;
 }

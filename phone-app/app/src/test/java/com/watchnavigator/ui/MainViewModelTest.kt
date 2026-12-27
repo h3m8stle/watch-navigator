@@ -272,9 +272,10 @@ class MainViewModelTest {
             assertThat(viewModel.currentStepIndex.value).isEqualTo(0)
             assertThat(fakeWearEngineService.sentMessages).hasSize(1)
             val sent = fakeWearEngineService.sentMessages[0]
-            assertThat(sent.turn).isEqualTo("straight")
+            // The sample route has a single step, so the destination is the next thing ahead
+            assertThat(sent.turn).isEqualTo("arrive")
             assertThat(sent.distanceMeters).isEqualTo(5000)
-            assertThat(sent.street).isEqualTo("Nguyen Trai")
+            assertThat(sent.street).isEqualTo("Landmark 72")
             assertThat(viewModel.lastSentWatchMessage.value).isEqualTo(sent)
         }
 
@@ -307,11 +308,11 @@ class MainViewModelTest {
             viewModel.startNavigation()
             advanceUntilIdle()
 
-            // Advance to step 1 with 150m remaining
-            viewModel.updateNavigationStep(1, remainingDistanceMeters = 150)
+            // On step 0, 150m before the left turn that starts step 1
+            viewModel.updateNavigationStep(0, remainingDistanceMeters = 150)
             advanceUntilIdle()
 
-            assertThat(viewModel.currentStepIndex.value).isEqualTo(1)
+            assertThat(viewModel.currentStepIndex.value).isEqualTo(0)
             assertThat(fakeWearEngineService.sentMessages).hasSize(2)
             val secondMsg = fakeWearEngineService.sentMessages[1]
             assertThat(secondMsg.turn).isEqualTo("left")

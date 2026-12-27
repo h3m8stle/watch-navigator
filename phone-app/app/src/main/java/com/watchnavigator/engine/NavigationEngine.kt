@@ -8,18 +8,23 @@ import com.watchnavigator.util.GeoUtils
 data class NavigationProgress(
     val currentStepIndex: Int,
     val currentStep: NavStep,
+    /** The step whose maneuver comes next, [remainingDistanceToNextTurnMeters] ahead. */
+    val upcomingStep: NavStep,
     val remainingDistanceToNextTurnMeters: Int,
     val totalRemainingDistanceMeters: Int,
     val isArrived: Boolean = false,
     val isOffRoute: Boolean = false,
-    val offRouteDistanceMeters: Double = 0.0
+    val offRouteDistanceMeters: Double = 0.0,
+    /** True while the rider is close enough to the upcoming maneuver to be alerted. */
+    val isAlertDue: Boolean = false
 )
 
 class NavigationEngine(
     val route: NavRoute,
     val stepAdvanceThresholdMeters: Double = DEFAULT_STEP_ADVANCE_THRESHOLD_METERS,
     val arrivalThresholdMeters: Double = 25.0,
-    val offRouteThresholdMeters: Double = 50.0
+    val offRouteThresholdMeters: Double = 50.0,
+    val alertDistanceMeters: Double = DEFAULT_ALERT_DISTANCE_METERS
 ) {
     private var _currentStepIndex: Int = 0
     val currentStepIndex: Int
@@ -28,6 +33,21 @@ class NavigationEngine(
     private var _isArrived: Boolean = false
     val isArrived: Boolean
         get() = _isArrived
+
+    /**
+     * Progress at the start of the route, before the first location arrives.
+     */
+    fun initialProgress(): NavigationProgress? {
+        val firstStep = route.steps.firstOrNull() ?: return null
+        return NavigationProgress(
+            currentStepIndex = 0,
+            currentStep = firstStep,
+            upcomingStep = route.upcomingStepAfter(0),
+            remainingDistanceToNextTurnMeters = firstStep.distanceMeters,
+            totalRemainingDistanceMeters = route.totalDistanceMeters,
+            isAlertDue = firstStep.distanceMeters <= alertDistanceMeters
+        )
+    }
 
     /**
      * Processes a new user GPS coordinate and returns the updated navigation progress.
@@ -49,6 +69,7 @@ class NavigationEngine(
             return NavigationProgress(
                 currentStepIndex = 0,
                 currentStep = fallbackStep,
+                upcomingStep = fallbackStep,
                 remainingDistanceToNextTurnMeters = 0,
                 totalRemainingDistanceMeters = 0,
                 isArrived = true
@@ -60,6 +81,7 @@ class NavigationEngine(
             return NavigationProgress(
                 currentStepIndex = route.steps.lastIndex,
                 currentStep = lastStep,
+                upcomingStep = route.upcomingStepAfter(route.steps.lastIndex),
                 remainingDistanceToNextTurnMeters = 0,
                 totalRemainingDistanceMeters = 0,
                 isArrived = true
@@ -77,6 +99,7 @@ class NavigationEngine(
             return NavigationProgress(
                 currentStepIndex = _currentStepIndex,
                 currentStep = route.steps.last(),
+                upcomingStep = route.upcomingStepAfter(route.steps.lastIndex),
                 remainingDistanceToNextTurnMeters = 0,
                 totalRemainingDistanceMeters = 0,
                 isArrived = true
@@ -103,11 +126,13 @@ class NavigationEngine(
         return NavigationProgress(
             currentStepIndex = _currentStepIndex,
             currentStep = currentStep,
+            upcomingStep = route.upcomingStepAfter(_currentStepIndex),
             remainingDistanceToNextTurnMeters = remainingInStep,
             totalRemainingDistanceMeters = totalRemaining,
             isArrived = false,
             isOffRoute = isOffRoute,
-            offRouteDistanceMeters = distanceToRoute
+            offRouteDistanceMeters = distanceToRoute,
+            isAlertDue = remainingInStep <= alertDistanceMeters
         )
     }
 
@@ -119,29 +144,28 @@ class NavigationEngine(
             val distToEndOfCurrent = GeoUtils.distanceBetweenMeters(location, currentStep.endLocation)
             val distToStartOfNext = GeoUtils.distanceBetweenMeters(location, nextStep.startLocation)
 
-            // If user is approaching the transition point
+            // At the corner, move on only once the next step is at least as close as this one,
+            // so the turn stays on screen until the rider has reached it.
             if (distToEndOfCurrent <= stepAdvanceThresholdMeters || distToStartOfNext <= stepAdvanceThresholdMeters) {
                 val currentPolyDist = GeoUtils.distanceToStepPolyline(location, currentStep)
                 val nextPolyDist = GeoUtils.distanceToStepPolyline(location, nextStep)
 
-                if (nextPolyDist <= currentPolyDist || distToEndOfCurrent <= 12.0) {
+                if (nextPolyDist <= currentPolyDist) {
                     _currentStepIndex++
                     continue
                 }
             }
 
-            // Look ahead 1 additional step in case of rapid progression or skipped waypoint
-            if (_currentStepIndex + 2 < route.steps.size) {
-                val stepPlus2 = route.steps[_currentStepIndex + 2]
-                val distToStep2Poly = GeoUtils.distanceToStepPolyline(location, stepPlus2)
-                val distToCurrentPoly = GeoUtils.distanceToStepPolyline(location, currentStep)
-                if (distToStep2Poly < 20.0 && distToStep2Poly < distToCurrentPoly) {
-                    _currentStepIndex += 2
-                    continue
-                }
-            }
-
-            break
+            // Otherwise catch up if the rider is already on one of the next two steps, because no
+            // location arrived near the corner.
+            val distToCurrentPoly = GeoUtils.distanceToStepPolyline(location, currentStep)
+            val stepsAhead =
+                (1..2).firstOrNull { ahead ->
+                    val step = route.steps.getOrNull(_currentStepIndex + ahead) ?: return@firstOrNull false
+                    val distToStepPoly = GeoUtils.distanceToStepPolyline(location, step)
+                    distToStepPoly < 20.0 && distToStepPoly < distToCurrentPoly
+                } ?: break
+            _currentStepIndex += stepsAhead
         }
     }
 
@@ -180,5 +204,6 @@ class NavigationEngine(
 
     companion object {
         const val DEFAULT_STEP_ADVANCE_THRESHOLD_METERS = 25.0
+        const val DEFAULT_ALERT_DISTANCE_METERS = 150.0
     }
 }

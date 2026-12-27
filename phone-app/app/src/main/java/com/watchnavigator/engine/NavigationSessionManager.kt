@@ -24,7 +24,7 @@ class NavigationSessionManager(
     private var directionsService: DirectionsService? = null,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main,
     private val engineFactory: (NavRoute, Double) -> NavigationEngine = { route, threshold ->
-        NavigationEngine(route, stepAdvanceThresholdMeters = threshold)
+        NavigationEngine(route, alertDistanceMeters = threshold)
     }
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -71,7 +71,7 @@ class NavigationSessionManager(
     private var lastRecalculationTimeMs: Long = 0L
     private var activeRecalculationJob: Job? = null
 
-    private var currentVibrationThreshold: Double = NavigationEngine.DEFAULT_STEP_ADVANCE_THRESHOLD_METERS
+    private var currentVibrationThreshold: Double = NavigationEngine.DEFAULT_ALERT_DISTANCE_METERS
 
     init {
         scope.launch {
@@ -96,7 +96,7 @@ class NavigationSessionManager(
         route: NavRoute,
         travelMode: TravelMode,
         destName: String = route.destinationAddress,
-        vibrationThresholdMeters: Double = NavigationEngine.DEFAULT_STEP_ADVANCE_THRESHOLD_METERS
+        vibrationThresholdMeters: Double = NavigationEngine.DEFAULT_ALERT_DISTANCE_METERS
     ) {
         currentSessionId++
         destinationName = destName.ifBlank { route.destinationAddress }
@@ -116,18 +116,9 @@ class NavigationSessionManager(
         val engine = engineFactory(route, vibrationThresholdMeters)
         navigationEngine = engine
 
-        if (route.steps.isNotEmpty()) {
-            val initialStep = route.steps[0]
-            val initialProgress =
-                NavigationProgress(
-                    currentStepIndex = 0,
-                    currentStep = initialStep,
-                    remainingDistanceToNextTurnMeters = initialStep.distanceMeters,
-                    totalRemainingDistanceMeters = route.totalDistanceMeters,
-                    isArrived = false
-                )
+        engine.initialProgress()?.let { initialProgress ->
             _navigationProgress.value = initialProgress
-            sendWatchMessage(WatchNavMessage.fromNavStep(initialStep, initialStep.distanceMeters))
+            sendWatchMessage(guidanceMessage(initialProgress))
         }
     }
 
@@ -164,22 +155,12 @@ class NavigationSessionManager(
             if (shouldTrigger && directionsService != null && destinationLocation != null) {
                 triggerAutoRecalculation(location)
             } else {
-                val msg =
-                    WatchNavMessage.fromNavStep(
-                        progress.currentStep,
-                        progress.remainingDistanceToNextTurnMeters
-                    )
-                sendWatchMessage(msg)
+                sendWatchMessage(guidanceMessage(progress))
             }
         } else {
             consecutiveOffRouteCount = 0
             _recalculationError.value = null
-            val msg =
-                WatchNavMessage.fromNavStep(
-                    progress.currentStep,
-                    progress.remainingDistanceToNextTurnMeters
-                )
-            sendWatchMessage(msg)
+            sendWatchMessage(guidanceMessage(progress))
         }
     }
 
@@ -226,12 +207,7 @@ class NavigationSessionManager(
                                 _isNavigating.value = false
                                 wearEngineService?.stopAutoReconnect()
                             } else {
-                                val msg =
-                                    WatchNavMessage.fromNavStep(
-                                        newProgress.currentStep,
-                                        newProgress.remainingDistanceToNextTurnMeters
-                                    )
-                                sendWatchMessage(msg)
+                                sendWatchMessage(guidanceMessage(newProgress))
                             }
                         }.onFailure { error ->
                             if (sessionId != currentSessionId || !_isNavigating.value) return@onFailure
@@ -302,6 +278,23 @@ class NavigationSessionManager(
             }
     }
 
+    private fun guidanceMessage(progress: NavigationProgress): WatchNavMessage {
+        val message =
+            WatchNavMessage.guidance(
+                upcomingStep = progress.upcomingStep,
+                distanceMeters = progress.remainingDistanceToNextTurnMeters,
+                step = progress.currentStepIndex + 1,
+                alert = progress.isAlertDue
+            )
+        if (progress.upcomingStep.maneuver != ManeuverType.ARRIVE) return message
+
+        // The watch reads "arrive" at 0 m as the end of the trip, which only the engine may decide.
+        return message.copy(
+            street = destinationName,
+            distanceMeters = message.distanceMeters.coerceAtLeast(1)
+        )
+    }
+
     internal suspend fun onWatchReconnected() {
         if (!_isNavigating.value) return
         _watchSendError.value = null
@@ -310,11 +303,7 @@ class NavigationSessionManager(
             when {
                 progress == null -> _lastSentWatchMessage.value
                 progress.isArrived -> WatchNavMessage.arrival(destinationName)
-                else ->
-                    WatchNavMessage.fromNavStep(
-                        progress.currentStep,
-                        progress.remainingDistanceToNextTurnMeters
-                    )
+                else -> guidanceMessage(progress)
             }
         if (messageToSend != null) {
             val service = wearEngineService ?: return

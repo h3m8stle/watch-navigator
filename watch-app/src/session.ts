@@ -22,8 +22,7 @@ const INITIAL_STATE: Readonly<WatchPageState> = Object.freeze({
 
 export class NavigationSession {
   private haptics: HapticsService;
-  private lastStreet: string = '';
-  private lastTurn: string = '';
+  private lastAlert: string = '';
   private state: WatchPageState;
 
   constructor(
@@ -57,14 +56,15 @@ export class NavigationSession {
       this.reset();
       return true;
     }
-    const isArrived = canonicalTurn === 'arrive';
     const rawDistance = payload.distance_m ?? payload.distanceMeters;
+    // "arrive" with distance left means the destination is the next thing ahead, not reached yet.
+    const isArrived = canonicalTurn === 'arrive' && !(rawDistance !== undefined && rawDistance > 0);
     const formattedDistance = formatDistance(rawDistance);
     const resolvedStreet = payload.street ?? payload.streetName ?? '';
     const turnIcon = getTurnIcon(payload.turn);
 
-    const isFirstUpdate = !this.state.isNavigating;
-    const hasPromptChanged = this.lastTurn !== canonicalTurn || this.lastStreet !== resolvedStreet;
+    const maneuver = [payload.step ?? '', canonicalTurn, resolvedStreet].join('|');
+    const isNewAlert = payload.alert === true && this.lastAlert !== maneuver;
     const isArrivalTransition = isArrived && !this.state.isArrived;
 
     this.state = {
@@ -80,12 +80,11 @@ export class NavigationSession {
     };
     if (isArrivalTransition) {
       this.haptics.vibrateArrival();
-    } else if (!isArrived && (isFirstUpdate || hasPromptChanged)) {
+      this.lastAlert = '';
+    } else if (!isArrived && isNewAlert) {
       this.haptics.vibrateTurn();
+      this.lastAlert = maneuver;
     }
-
-    this.lastTurn = canonicalTurn;
-    this.lastStreet = resolvedStreet;
 
     return true;
   }
@@ -121,7 +120,6 @@ export class NavigationSession {
 
   reset(): void {
     this.state = { ...INITIAL_STATE };
-    this.lastTurn = '';
-    this.lastStreet = '';
+    this.lastAlert = '';
   }
 }

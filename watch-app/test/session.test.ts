@@ -47,6 +47,7 @@ test('NavigationSession ingests valid navigation payload and triggers turn hapti
   const session = new NavigationSession(haptics);
 
   const success = session.ingest({
+    alert: true,
     distance_m: 150,
     street: 'Nguyen Trai',
     turn: 'left'
@@ -103,6 +104,7 @@ test('NavigationSession transitions to Arrived state and triggers long arrival v
 
   // First step
   session.ingest({
+    alert: true,
     distance_m: 50,
     street: 'Tran Duy Hung',
     turn: 'slight-right'
@@ -186,7 +188,7 @@ test('NavigationSession resets to initial state on terminal stop payload without
   const haptics = new HapticsService(driver);
   const session = new NavigationSession(haptics);
 
-  session.ingest({ distanceMeters: 150, street: 'Nguyen Trai', turn: 'left' });
+  session.ingest({ alert: true, distanceMeters: 150, street: 'Nguyen Trai', turn: 'left' });
   assert.equal(session.getState().isNavigating, true);
   assert.equal(driver.calls.length, 1);
 
@@ -236,15 +238,15 @@ test('NavigationSession does not re-trigger turn vibration for synonymous turn a
   const haptics = new HapticsService(driver);
   const session = new NavigationSession(haptics);
 
-  session.ingest({ distance_m: 100, street: 'Hai Ba Trung', turn: 'left' });
+  session.ingest({ alert: true, distance_m: 100, street: 'Hai Ba Trung', turn: 'left' });
   assert.equal(driver.calls.length, 1);
 
   // Equivalent alias 'turn_left' with same street should not re-trigger vibration
-  session.ingest({ distance_m: 80, street: 'Hai Ba Trung', turn: 'turn_left' });
+  session.ingest({ alert: true, distance_m: 80, street: 'Hai Ba Trung', turn: 'turn_left' });
   assert.equal(driver.calls.length, 1);
 
   // Changing maneuver to 'right' SHOULD trigger new vibration
-  session.ingest({ distance_m: 50, street: 'Ba Trieu', turn: 'turn_right' });
+  session.ingest({ alert: true, distance_m: 50, street: 'Ba Trieu', turn: 'turn_right' });
   assert.equal(driver.calls.length, 2);
   assert.equal(driver.calls[1].mode, 'short');
 });
@@ -254,27 +256,22 @@ test('NavigationSession triggers second turn vibration for distinct maneuvers sh
   const haptics = new HapticsService(driver);
   const session = new NavigationSession(haptics);
 
-  session.ingest({ distance_m: 100, street: 'Roundabout Square', turn: 'roundabout-left' });
+  session.ingest({
+    alert: true,
+    distance_m: 100,
+    street: 'Roundabout Square',
+    turn: 'roundabout-left'
+  });
   assert.equal(driver.calls.length, 1);
   assert.equal(driver.calls[0].mode, 'short');
 
   // Same icon (/common/turn_roundabout.png) and same street, but distinct maneuver 'roundabout-right' MUST trigger second vibration
-  session.ingest({ distance_m: 80, street: 'Roundabout Square', turn: 'roundabout-right' });
-  assert.equal(driver.calls.length, 2);
-  assert.equal(driver.calls[1].mode, 'short');
-});
-
-test('NavigationSession triggers second turn vibration for distinct maneuvers sharing icon and street', () => {
-  const driver = new MockVibratorDriver();
-  const haptics = new HapticsService(driver);
-  const session = new NavigationSession(haptics);
-
-  session.ingest({ turn: 'roundabout-left', distance_m: 100, street: 'Roundabout Square' });
-  assert.equal(driver.calls.length, 1);
-  assert.equal(driver.calls[0].mode, 'short');
-
-  // Same icon (/common/turn_roundabout.png) and same street, but distinct maneuver 'roundabout-right' MUST trigger second vibration
-  session.ingest({ turn: 'roundabout-right', distance_m: 80, street: 'Roundabout Square' });
+  session.ingest({
+    alert: true,
+    distance_m: 80,
+    street: 'Roundabout Square',
+    turn: 'roundabout-right'
+  });
   assert.equal(driver.calls.length, 2);
   assert.equal(driver.calls[1].mode, 'short');
 });
@@ -363,4 +360,80 @@ test('NavigationSession handles disconnect in idle state without warning badge',
   assert.equal(session.getState().isConnected, false);
   assert.equal(session.getState().statusText, 'Disconnected');
   assert.equal(session.getState().hasConnectionWarning, false);
+});
+
+test('NavigationSession vibrates when the shown turn gets close, not when it first appears', () => {
+  const driver = new MockVibratorDriver();
+  const session = new NavigationSession(new HapticsService(driver));
+
+  session.ingest({ distanceMeters: 800, step: 2, street: 'Lang Ha', turn: 'left' });
+  session.ingest({ distanceMeters: 200, step: 2, street: 'Lang Ha', turn: 'left' });
+  assert.equal(driver.calls.length, 0);
+
+  session.ingest({ alert: true, distanceMeters: 140, step: 2, street: 'Lang Ha', turn: 'left' });
+  session.ingest({ alert: true, distanceMeters: 90, step: 2, street: 'Lang Ha', turn: 'left' });
+  assert.equal(driver.calls.length, 1);
+  assert.equal(driver.calls[0].mode, 'short');
+});
+
+test('NavigationSession does not vibrate again when distance drifts around the alert limit', () => {
+  const driver = new MockVibratorDriver();
+  const session = new NavigationSession(new HapticsService(driver));
+
+  session.ingest({ alert: true, distanceMeters: 149, step: 1, street: 'Lang Ha', turn: 'left' });
+  session.ingest({ distanceMeters: 152, step: 1, street: 'Lang Ha', turn: 'left' });
+  session.ingest({ alert: true, distanceMeters: 148, step: 1, street: 'Lang Ha', turn: 'left' });
+
+  assert.equal(driver.calls.length, 1);
+});
+
+test('NavigationSession vibrates for each of two close turns with the same arrow and no street', () => {
+  const driver = new MockVibratorDriver();
+  const session = new NavigationSession(new HapticsService(driver));
+
+  session.ingest({ alert: true, distanceMeters: 20, step: 1, street: '', turn: 'left' });
+  session.ingest({ alert: true, distanceMeters: 40, step: 2, street: '', turn: 'left' });
+
+  assert.equal(driver.calls.length, 2);
+});
+
+test('NavigationSession shows the destination ahead without reporting arrival early', () => {
+  const driver = new MockVibratorDriver();
+  const session = new NavigationSession(new HapticsService(driver));
+
+  session.ingest({ distanceMeters: 400, step: 3, street: 'Home', turn: 'arrive' });
+  assert.equal(session.getState().isArrived, false);
+  assert.equal(session.getState().statusText, 'Navigating');
+  assert.equal(session.getState().distance, '400');
+  assert.equal(session.getState().turnIcon, '/common/turn_arrive.png');
+  assert.equal(driver.calls.length, 0);
+
+  session.ingest({ distanceMeters: 0, street: 'Home', turn: 'arrive' });
+  assert.equal(session.getState().isArrived, true);
+  assert.deepEqual(
+    driver.calls.map(call => call.mode),
+    ['long']
+  );
+});
+
+test('NavigationSession rejects malformed step and alert values', () => {
+  const session = new NavigationSession();
+
+  assert.equal(session.ingest({ step: '2', turn: 'left' }), false);
+  assert.equal(session.ingest({ alert: 'yes', turn: 'left' }), false);
+});
+
+test('NavigationSession alerts again when a new trip starts with the same turn after arrival', () => {
+  const driver = new MockVibratorDriver();
+  const session = new NavigationSession(new HapticsService(driver));
+  const firstTurn = { alert: true, distanceMeters: 90, step: 1, street: 'Lang Ha', turn: 'left' };
+
+  session.ingest(firstTurn);
+  session.ingest({ distanceMeters: 0, street: 'Home', turn: 'arrive' });
+  session.ingest(firstTurn);
+
+  assert.deepEqual(
+    driver.calls.map(call => call.mode),
+    ['short', 'long', 'short']
+  );
 });
