@@ -51,7 +51,7 @@ export interface NavigationPayload {
   distanceMeters?: number;
   street?: string;
   streetName?: string;
-  /** Position of the shown maneuver in the route; separates turns with the same arrow and street. */
+  /** Number of the shown maneuver, never reused within a trip; separates look-alike turns. */
   step?: number;
   /** True while the rider is within the alert distance of the shown maneuver. */
   alert?: boolean;

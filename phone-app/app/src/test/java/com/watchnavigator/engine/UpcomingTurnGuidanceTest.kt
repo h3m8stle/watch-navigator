@@ -99,6 +99,24 @@ class UpcomingTurnGuidanceTest {
         }
 
     @Test
+    fun whenALaterPartOfTheRouteCrossesThisRoad_keepsShowingTheTurnAhead() =
+        runTest(testDispatcher) {
+            val corner = LatLng(21.0040, 105.0000)
+            val end = LatLng(21.0010, 104.9990)
+            val loop = listOf(corner, LatLng(21.0040, 105.0020), LatLng(21.0010, 105.0020), end)
+            startTrip(
+                routeOf(
+                    step("Head north on Street A", "Street A", ManeuverType.DEPART, 445, start, corner),
+                    step("Turn right onto Loop", "Loop", ManeuverType.TURN_RIGHT, 853, corner, end).copy(polylinePoints = loop)
+                )
+            )
+
+            rideTo(LatLng(21.0010, 105.00002))
+
+            assertShown(turn = "right", street = "Loop", distance = 325..340)
+        }
+
+    @Test
     fun onLastStep_showsArrivalWithDistanceToDestination() =
         runTest(testDispatcher) {
             startTrip()
@@ -146,10 +164,13 @@ class UpcomingTurnGuidanceTest {
                     step("Turn right onto Street B", "Street B", ManeuverType.TURN_RIGHT, 197, newCorner, leftTurn)
                 )
             startTrip()
+            val stepBeforeReroute = watch.lastShown.step!!
 
             rideTo(offRoute)
 
             assertShown(turn = "right", street = "Street B", distance = 190..210)
+            // Same arrow and street as before, but a different turn that needs its own alert
+            assertThat(watch.lastShown.step).isGreaterThan(stepBeforeReroute)
         }
 
     @Test

@@ -71,6 +71,9 @@ class NavigationSessionManager(
     private var lastRecalculationTimeMs: Long = 0L
     private var activeRecalculationJob: Job? = null
 
+    // Steps on routes already replaced during this trip, so step numbers never repeat after a reroute
+    private var replacedRouteSteps: Int = 0
+
     private var currentVibrationThreshold: Double = NavigationEngine.DEFAULT_ALERT_DISTANCE_METERS
 
     init {
@@ -99,6 +102,7 @@ class NavigationSessionManager(
         vibrationThresholdMeters: Double = NavigationEngine.DEFAULT_ALERT_DISTANCE_METERS
     ) {
         currentSessionId++
+        replacedRouteSteps = 0
         destinationName = destName.ifBlank { route.destinationAddress }
         destinationLocation = route.destination ?: route.steps.lastOrNull()?.endLocation
         _activeRoute.value = route
@@ -190,6 +194,7 @@ class NavigationSessionManager(
                         .onSuccess { newRoute ->
                             if (sessionId != currentSessionId || !_isNavigating.value) return@onSuccess
 
+                            replacedRouteSteps += _activeRoute.value?.steps?.size ?: 0
                             _activeRoute.value = newRoute
                             _recalculationError.value = null
                             consecutiveOffRouteCount = 0
@@ -283,7 +288,7 @@ class NavigationSessionManager(
             WatchNavMessage.guidance(
                 upcomingStep = progress.upcomingStep,
                 distanceMeters = progress.remainingDistanceToNextTurnMeters,
-                step = progress.currentStepIndex + 1,
+                step = replacedRouteSteps + progress.currentStepIndex + 1,
                 alert = progress.isAlertDue
             )
         if (progress.upcomingStep.maneuver != ManeuverType.ARRIVE) return message

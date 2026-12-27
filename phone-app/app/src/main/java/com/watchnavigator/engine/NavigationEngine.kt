@@ -156,14 +156,14 @@ class NavigationEngine(
                 }
             }
 
-            // Otherwise catch up if the rider is already on one of the next two steps, because no
-            // location arrived near the corner.
-            val distToCurrentPoly = GeoUtils.distanceToStepPolyline(location, currentStep)
+            // Otherwise catch up if no location arrived near the corner: the rider has left this step
+            // and is on one of the next two. Being near a later step is not enough, because the
+            // route may cross the road the rider is still on.
+            if (GeoUtils.distanceToStepPolyline(location, currentStep) < ON_STEP_DISTANCE_METERS) break
             val stepsAhead =
                 (1..2).firstOrNull { ahead ->
                     val step = route.steps.getOrNull(_currentStepIndex + ahead) ?: return@firstOrNull false
-                    val distToStepPoly = GeoUtils.distanceToStepPolyline(location, step)
-                    distToStepPoly < 20.0 && distToStepPoly < distToCurrentPoly
+                    GeoUtils.distanceToStepPolyline(location, step) < ON_STEP_DISTANCE_METERS
                 } ?: break
             _currentStepIndex += stepsAhead
         }
@@ -205,5 +205,6 @@ class NavigationEngine(
     companion object {
         const val DEFAULT_STEP_ADVANCE_THRESHOLD_METERS = 25.0
         const val DEFAULT_ALERT_DISTANCE_METERS = 150.0
+        private const val ON_STEP_DISTANCE_METERS = 20.0
     }
 }

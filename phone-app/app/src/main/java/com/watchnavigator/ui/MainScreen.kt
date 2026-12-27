@@ -124,7 +124,8 @@ fun MainScreen(
     // Auto-scroll steps list as current navigation step advances
     LaunchedEffect(currentStepIndex, isNavigating) {
         if (isNavigating && currentStepIndex >= 0) {
-            stepsListState.animateScrollToItem(currentStepIndex)
+            val lastStepIndex = (routeState as? RouteUiState.Success)?.route?.steps?.lastIndex ?: 0
+            stepsListState.animateScrollToItem((currentStepIndex + 1).coerceIn(0, lastStepIndex.coerceAtLeast(0)))
         }
     }
 

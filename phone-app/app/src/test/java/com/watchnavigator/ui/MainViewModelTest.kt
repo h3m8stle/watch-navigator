@@ -318,6 +318,13 @@ class MainViewModelTest {
             assertThat(secondMsg.turn).isEqualTo("left")
             assertThat(secondMsg.distanceMeters).isEqualTo(150)
             assertThat(secondMsg.street).isEqualTo("Tran Phu")
+
+            // Past the turn, on the last step
+            viewModel.updateNavigationStep(1, remainingDistanceMeters = 900)
+            advanceUntilIdle()
+
+            assertThat(viewModel.currentStepIndex.value).isEqualTo(1)
+            assertThat(fakeWearEngineService.sentMessages.last().turn).isEqualTo("arrive")
         }
 
     @Test

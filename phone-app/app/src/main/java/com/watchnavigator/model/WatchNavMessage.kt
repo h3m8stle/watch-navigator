@@ -3,8 +3,8 @@ package com.watchnavigator.model
 import org.json.JSONObject
 
 /**
- * @property step position of the shown maneuver in the route, so that two turns with the same arrow
- * and street remain distinct on the watch.
+ * @property step number of the shown maneuver, never reused within a trip, so that two turns with the
+ * same arrow and street remain distinct on the watch.
  * @property alert true while the rider is within the alert distance of the shown maneuver.
  */
 data class WatchNavMessage(
