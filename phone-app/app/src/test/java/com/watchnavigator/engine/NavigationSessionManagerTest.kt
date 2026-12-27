@@ -76,7 +76,7 @@ class NavigationSessionManagerTest {
     }
 
     @Test
-    fun startSession_initializesStateAndSendsFirstStepToWatch() =
+    fun startSession_initializesStateAndSendsFirstTurnToWatch() =
         runTest(testDispatcher) {
             sessionManager.startSession(sampleRoute, TravelMode.DRIVING, "Target Hanoi")
             advanceUntilIdle()
@@ -92,8 +92,9 @@ class NavigationSessionManagerTest {
 
             assertThat(fakeWearEngineService.sentMessages).hasSize(1)
             val msg = fakeWearEngineService.sentMessages.first()
-            assertThat(msg.turn).isEqualTo("straight")
-            assertThat(msg.street).isEqualTo("Street A")
+            assertThat(msg.turn).isEqualTo("right")
+            assertThat(msg.street).isEqualTo("Street B")
+            assertThat(msg.distanceMeters).isEqualTo(222)
         }
 
     @Test
@@ -111,6 +112,9 @@ class NavigationSessionManagerTest {
             assertThat(progress1).isNotNull()
             assertThat(progress1!!.currentStepIndex).isEqualTo(0)
             assertThat(progress1.remainingDistanceToNextTurnMeters).isLessThan(200)
+            val beforeTurn = fakeWearEngineService.sentMessages.last()
+            assertThat(beforeTurn.turn).isEqualTo("right")
+            assertThat(beforeTurn.street).isEqualTo("Street B")
 
             // Move near step 1 turn
             sessionManager.onLocationUpdate(p2)
@@ -121,9 +125,11 @@ class NavigationSessionManagerTest {
             assertThat(progress2!!.currentStepIndex).isEqualTo(1)
             assertThat(progress2.currentStep.maneuver).isEqualTo(ManeuverType.TURN_RIGHT)
 
+            // The right turn is done, so the destination is next
             val lastSent = fakeWearEngineService.sentMessages.last()
-            assertThat(lastSent.turn).isEqualTo("right")
-            assertThat(lastSent.street).isEqualTo("Street B")
+            assertThat(lastSent.turn).isEqualTo("arrive")
+            assertThat(lastSent.street).isEqualTo("Target Hanoi")
+            assertThat(lastSent.distanceMeters).isGreaterThan(400)
         }
 
     @Test
@@ -172,7 +178,7 @@ class NavigationSessionManagerTest {
                     testDispatcher
                 ) { route, threshold ->
                     capturedThreshold = threshold
-                    NavigationEngine(route, stepAdvanceThresholdMeters = threshold)
+                    NavigationEngine(route, alertDistanceMeters = threshold)
                 }
 
             factoryManager.startSession(sampleRoute, TravelMode.WALKING, "Target Hanoi", vibrationThresholdMeters = 50.0)
@@ -192,13 +198,13 @@ class NavigationSessionManagerTest {
                     testDispatcher
                 ) { route, threshold ->
                     capturedThreshold = threshold
-                    NavigationEngine(route, stepAdvanceThresholdMeters = threshold)
+                    NavigationEngine(route, alertDistanceMeters = threshold)
                 }
 
             factoryManager.startSession(sampleRoute, TravelMode.DRIVING, "Target Hanoi")
             advanceUntilIdle()
 
-            assertThat(capturedThreshold).isEqualTo(NavigationEngine.DEFAULT_STEP_ADVANCE_THRESHOLD_METERS)
+            assertThat(capturedThreshold).isEqualTo(NavigationEngine.DEFAULT_ALERT_DISTANCE_METERS)
         }
 
     @Test
@@ -224,8 +230,8 @@ class NavigationSessionManagerTest {
             assertThat(fakeWearEngineService.autoReconnectStarted).isTrue()
             assertThat(sessionManager.watchSendError.value).isNotNull()
 
-            // Move to next step (p2) while disconnected
-            sessionManager.onLocationUpdate(p2)
+            // Ride towards the right turn while disconnected
+            sessionManager.onLocationUpdate(p1)
             advanceUntilIdle()
 
             // Reconnect succeeds
@@ -237,6 +243,7 @@ class NavigationSessionManagerTest {
             val lastSent = fakeWearEngineService.sentMessages.last()
             assertThat(lastSent.turn).isEqualTo("right")
             assertThat(lastSent.street).isEqualTo("Street B")
+            assertThat(lastSent.distanceMeters).isLessThan(125)
         }
 
     @Test
@@ -444,10 +451,11 @@ class NavigationSessionManagerTest {
                     ?.streetName
             ).isEqualTo("New Route St")
 
-            // Check that new maneuver was sent immediately to watch
+            // The new route has a single step, so the watch immediately shows the destination ahead
             val lastSent = fakeWearEngineService.sentMessages.last()
-            assertThat(lastSent.turn).isEqualTo("left")
-            assertThat(lastSent.street).isEqualTo("New Route St")
+            assertThat(lastSent.turn).isEqualTo("arrive")
+            assertThat(lastSent.street).isEqualTo("Target Hanoi")
+            assertThat(lastSent.distanceMeters).isGreaterThan(0)
         }
 
     @Test
@@ -461,7 +469,7 @@ class NavigationSessionManagerTest {
                     testDispatcher
                 ) { route, threshold ->
                     latestFactoryThreshold = threshold
-                    NavigationEngine(route, stepAdvanceThresholdMeters = threshold)
+                    NavigationEngine(route, alertDistanceMeters = threshold)
                 }
 
             fakeDirectionsService.routeToReturn = sampleRoute
@@ -652,7 +660,7 @@ class NavigationSessionManagerTest {
                     ?.streetName
             ).isEqualTo("Session 2 Street")
             val lastWatchMsg = fakeWearEngineService.sentMessages.last()
-            assertThat(lastWatchMsg.street).isEqualTo("Session 2 Street")
+            assertThat(lastWatchMsg.street).isEqualTo("Session 2 Destination")
         }
 
     private class FakeWearEngineService : WearEngineService {

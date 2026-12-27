@@ -322,7 +322,7 @@ class MainViewModel(
             if (stepIndex in steps.indices) {
                 _currentStepIndex.value = stepIndex
                 if (isNavigating.value) {
-                    dispatchStepAt(steps, stepIndex, remainingDistanceMeters)
+                    dispatchStepAt(currentRouteState.route, stepIndex, remainingDistanceMeters)
                 }
             }
         }
@@ -334,19 +334,18 @@ class MainViewModel(
             val steps = currentRouteState.route.steps
             val index = _currentStepIndex.value
             if (index in steps.indices) {
-                dispatchStepAt(steps, index, remainingDistanceMeters)
+                dispatchStepAt(currentRouteState.route, index, remainingDistanceMeters)
             }
         }
     }
 
     private fun dispatchStepAt(
-        steps: List<com.watchnavigator.model.NavStep>,
+        route: NavRoute,
         index: Int,
         remainingDistanceMeters: Int?
     ) {
-        val step = steps[index]
-        val dist = remainingDistanceMeters ?: step.distanceMeters
-        val msg = WatchNavMessage.fromNavStep(step, dist)
+        val distance = remainingDistanceMeters ?: route.steps[index].distanceMeters
+        val msg = WatchNavMessage.guidance(route.upcomingStepAfter(index), distance, step = index + 1)
         sessionManager.sendWatchMessage(msg)
     }
 

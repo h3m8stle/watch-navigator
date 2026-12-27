@@ -124,7 +124,8 @@ fun MainScreen(
     // Auto-scroll steps list as current navigation step advances
     LaunchedEffect(currentStepIndex, isNavigating) {
         if (isNavigating && currentStepIndex >= 0) {
-            stepsListState.animateScrollToItem(currentStepIndex)
+            val lastStepIndex = (routeState as? RouteUiState.Success)?.route?.steps?.lastIndex ?: 0
+            stepsListState.animateScrollToItem((currentStepIndex + 1).coerceIn(0, lastStepIndex.coerceAtLeast(0)))
         }
     }
 
@@ -308,7 +309,7 @@ fun MainScreen(
                 if (route.steps.isNotEmpty()) {
                     TurnStepsCard(
                         steps = route.steps,
-                        currentStepIndex = if (isNavigating) currentStepIndex else -1,
+                        upcomingStepIndex = if (isNavigating) currentStepIndex + 1 else -1,
                         navigationProgress = navigationProgress,
                         isNavigating = isNavigating,
                         listState = stepsListState
@@ -418,7 +419,7 @@ private fun StatusCard(
                             stringResource(
                                 R.string.notification_turn_instruction,
                                 dist,
-                                navigationProgress.currentStep.instruction
+                                navigationProgress.upcomingStep.instruction
                             )
                         }
                     }
@@ -877,7 +878,7 @@ private fun RouteOverviewCard(
 @Composable
 private fun TurnStepsCard(
     steps: List<NavStep>,
-    currentStepIndex: Int,
+    upcomingStepIndex: Int,
     navigationProgress: NavigationProgress?,
     isNavigating: Boolean,
     listState: LazyListState
@@ -913,7 +914,7 @@ private fun TurnStepsCard(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(steps) { index, step ->
-                    val isActive = isNavigating && index == currentStepIndex
+                    val isActive = isNavigating && index == upcomingStepIndex
                     TurnStepItem(
                         step = step,
                         index = index,

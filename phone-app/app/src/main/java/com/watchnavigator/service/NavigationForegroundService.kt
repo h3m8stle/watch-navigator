@@ -198,7 +198,7 @@ class NavigationForegroundService : Service() {
                 progress.isArrived -> getString(R.string.notification_arrived)
                 else -> {
                     val distStr = DistanceFormatter.formatDistance(progress.remainingDistanceToNextTurnMeters)
-                    val instruction = progress.currentStep.instruction
+                    val instruction = progress.upcomingStep.instruction
                     getString(R.string.notification_turn_instruction, distStr, instruction)
                 }
             }

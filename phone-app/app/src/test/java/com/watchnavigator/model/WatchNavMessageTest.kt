@@ -18,6 +18,15 @@ class WatchNavMessageTest {
     }
 
     @Test
+    fun stepAndAlert_surviveJsonRoundTrip() {
+        val message = WatchNavMessage("left", 120, "Nguyen Trai", step = 3, alert = true)
+
+        assertThat(message.toJsonString())
+            .isEqualTo("""{"turn":"left","distanceMeters":120,"street":"Nguyen Trai","step":3,"alert":true}""")
+        assertThat(WatchNavMessage.fromJson(message.toJsonString())).isEqualTo(message)
+    }
+
+    @Test
     fun toJsonString_isUnder100Bytes() {
         val message =
             WatchNavMessage(
@@ -70,7 +79,7 @@ class WatchNavMessageTest {
     }
 
     @Test
-    fun fromNavStep_createsMessageFromStepModel() {
+    fun guidance_describesTheUpcomingStep() {
         val step =
             NavStep(
                 instruction = "Turn left onto Nguyen Trai",
@@ -83,14 +92,16 @@ class WatchNavMessageTest {
                 polylinePoints = emptyList()
             )
 
-        val message = WatchNavMessage.fromNavStep(step)
+        val message = WatchNavMessage.guidance(step, distanceMeters = 120, step = 2, alert = true)
         assertThat(message.turn).isEqualTo("left")
-        assertThat(message.distanceMeters).isEqualTo(250)
+        assertThat(message.distanceMeters).isEqualTo(120)
+        assertThat(message.step).isEqualTo(2)
+        assertThat(message.alert).isTrue()
         assertThat(message.street).isEqualTo("Nguyen Trai")
     }
 
     @Test
-    fun fromNavStep_withCustomRemainingDistance() {
+    fun guidance_usesDistanceToTheTurnNotTheLengthOfItsStep() {
         val step =
             NavStep(
                 instruction = "Turn right onto Le Van Luong",
@@ -103,7 +114,7 @@ class WatchNavMessageTest {
                 polylinePoints = emptyList()
             )
 
-        val message = WatchNavMessage.fromNavStep(step, remainingDistanceMeters = 80)
+        val message = WatchNavMessage.guidance(step, distanceMeters = 80)
         assertThat(message.turn).isEqualTo("right")
         assertThat(message.distanceMeters).isEqualTo(80)
         assertThat(message.street).isEqualTo("Le Van Luong")

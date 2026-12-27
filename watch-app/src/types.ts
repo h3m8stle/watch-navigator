@@ -51,6 +51,10 @@ export interface NavigationPayload {
   distanceMeters?: number;
   street?: string;
   streetName?: string;
+  /** Number of the shown maneuver, never reused within a trip; separates look-alike turns. */
+  step?: number;
+  /** True while the rider is within the alert distance of the shown maneuver. */
+  alert?: boolean;
 }
 
 export interface FormattedDistance {
@@ -241,6 +245,15 @@ export function isValidNavigationPayload(data: unknown): data is NavigationPaylo
     return false;
   }
   if (candidate.streetName !== undefined && typeof candidate.streetName !== 'string') {
+    return false;
+  }
+  if (
+    candidate.step !== undefined &&
+    (typeof candidate.step !== 'number' || !Number.isFinite(candidate.step))
+  ) {
+    return false;
+  }
+  if (candidate.alert !== undefined && typeof candidate.alert !== 'boolean') {
     return false;
   }
   return true;
